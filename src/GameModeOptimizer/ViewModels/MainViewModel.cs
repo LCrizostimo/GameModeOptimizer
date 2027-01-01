@@ -32,6 +32,11 @@ public sealed class MainViewModel : ObservableObject
     private bool _isScanning;
     private double _scanProgressPercent;
     private string _scanStatusText = "Clique em 'Escanear Sistema' para coletar 15 segundos de métricas reais.";
+    private string _currentSortColumn = string.Empty;
+    private bool _sortDescending = true;
+    private bool _isUpdatingBulkSelection;
+    private bool _allApprovedChecked;
+    private bool _allRelaunchChecked;
     private bool _isCapturePickerVisible;
     private int _gracePeriodSeconds = 8;
     private bool _isAutoDetectionPaused;
@@ -100,6 +105,12 @@ public sealed class MainViewModel : ObservableObject
         StartScanCommand = new RelayCommand(() => _ = StartScanAsync(), () => !IsScanning);
         CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
         SaveScannerSelectionsCommand = new RelayCommand(SaveScannerSelections, () => !IsScanning && ScanResults.Count > 0);
+        SortByApproveCommand = new RelayCommand(() => ApplySort("Approve"));
+        SortByRelaunchCommand = new RelayCommand(() => ApplySort("Relaunch"));
+        SortByRamCommand = new RelayCommand(() => ApplySort("Ram"));
+        SortByCpuCommand = new RelayCommand(() => ApplySort("Cpu"));
+        SortByGpuCommand = new RelayCommand(() => ApplySort("Gpu"));
+        SortByNetworkCommand = new RelayCommand(() => ApplySort("Network"));
         AddGameFromExeCommand = new RelayCommand(AddGameFromExe);
         OpenCapturePickerCommand = new RelayCommand(OpenCapturePicker);
         CloseCapturePickerCommand = new RelayCommand(() => IsCapturePickerVisible = false);
@@ -119,9 +130,64 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand StartScanCommand { get; }
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand SaveScannerSelectionsCommand { get; }
+    public RelayCommand SortByApproveCommand { get; }
+    public RelayCommand SortByRelaunchCommand { get; }
+    public RelayCommand SortByRamCommand { get; }
+    public RelayCommand SortByCpuCommand { get; }
+    public RelayCommand SortByGpuCommand { get; }
+    public RelayCommand SortByNetworkCommand { get; }
     public RelayCommand AddGameFromExeCommand { get; }
     public RelayCommand OpenCapturePickerCommand { get; }
     public RelayCommand CloseCapturePickerCommand { get; }
+
+    public string ApproveHeaderText => FormatSortHeader("Aprovar", "Approve");
+    public string RelaunchHeaderText => FormatSortHeader("Reabrir", "Relaunch");
+    public string RamHeaderText => FormatSortHeader("RAM", "Ram");
+    public string CpuHeaderText => FormatSortHeader("CPU", "Cpu");
+    public string GpuHeaderText => FormatSortHeader("GPU / VRAM", "Gpu");
+    public string NetworkHeaderText => FormatSortHeader("Rede", "Network");
+
+    public bool AllApprovedChecked
+    {
+        get => _allApprovedChecked;
+        set
+        {
+            if (SetProperty(ref _allApprovedChecked, value) && !_isUpdatingBulkSelection)
+            {
+                _isUpdatingBulkSelection = true;
+                try
+                {
+                    foreach (var row in ScanResults)
+                        row.IsApprovedToClose = value;
+                }
+                finally
+                {
+                    _isUpdatingBulkSelection = false;
+                }
+            }
+        }
+    }
+
+    public bool AllRelaunchChecked
+    {
+        get => _allRelaunchChecked;
+        set
+        {
+            if (SetProperty(ref _allRelaunchChecked, value) && !_isUpdatingBulkSelection)
+            {
+                _isUpdatingBulkSelection = true;
+                try
+                {
+                    foreach (var row in ScanResults)
+                        row.RelaunchAfterGame = value;
+                }
+                finally
+                {
+                    _isUpdatingBulkSelection = false;
+                }
+            }
+        }
+    }
 
     public bool IsCapturePickerVisible
     {
@@ -410,11 +476,12 @@ public sealed class MainViewModel : ObservableObject
                 msg => _dispatchToUi(() => AddLog(msg)),
                 _scanCts.Token);
 
-            ScanResults.Clear();
+            ClearScanResults();
             foreach (var item in report.Items)
             {
-                ScanResults.Add(new ScanResultRowViewModel(item));
+                AddScanResultRow(new ScanResultRowViewModel(item));
             }
+            SyncMasterCheckboxes();
 
             if (!report.NetworkMetricsAvailable && !string.IsNullOrWhiteSpace(report.WarningMessage))
             {
@@ -480,9 +547,10 @@ public sealed class MainViewModel : ObservableObject
 
     private void LoadSavedAppsIntoScannerList(AppConfig config)
     {
+        ClearScanResults();
         foreach (var app in config.ManagedApps.Where(a => a.IsApprovedToClose))
         {
-            ScanResults.Add(new ScanResultRowViewModel(new ScanResultItem
+            AddScanResultRow(new ScanResultRowViewModel(new ScanResultItem
             {
                 DisplayName = app.DisplayName,
                 ProcessName = app.ProcessName,
@@ -492,6 +560,102 @@ public sealed class MainViewModel : ObservableObject
                 SafetyTags = AppTagsClassifier.GetSafetyTags(app.ProcessName)
             }));
         }
+        SyncMasterCheckboxes();
+    }
+
+    private void ClearScanResults()
+    {
+        foreach (var row in ScanResults)
+            row.PropertyChanged -= OnScanRowPropertyChanged;
+        ScanResults.Clear();
+    }
+
+    private void AddScanResultRow(ScanResultRowViewModel row)
+    {
+        row.PropertyChanged += OnScanRowPropertyChanged;
+        ScanResults.Add(row);
+    }
+
+    private void OnScanRowPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_isUpdatingBulkSelection)
+            return;
+
+        if (e.PropertyName is nameof(ScanResultRowViewModel.IsApprovedToClose) or nameof(ScanResultRowViewModel.RelaunchAfterGame))
+        {
+            SyncMasterCheckboxes();
+        }
+    }
+
+    private void SyncMasterCheckboxes()
+    {
+        _isUpdatingBulkSelection = true;
+        try
+        {
+            AllApprovedChecked = ScanResults.Count > 0 && ScanResults.All(r => r.IsApprovedToClose);
+            AllRelaunchChecked = ScanResults.Count > 0 && ScanResults.All(r => r.RelaunchAfterGame);
+        }
+        finally
+        {
+            _isUpdatingBulkSelection = false;
+        }
+    }
+
+    private string FormatSortHeader(string label, string columnKey)
+    {
+        if (_currentSortColumn != columnKey)
+            return label;
+
+        return _sortDescending ? $"{label} ▼" : $"{label} ▲";
+    }
+
+    private void ApplySort(string columnKey)
+    {
+        if (_currentSortColumn == columnKey)
+        {
+            _sortDescending = !_sortDescending;
+        }
+        else
+        {
+            _currentSortColumn = columnKey;
+            _sortDescending = true; // 1º clique sempre decrescente
+        }
+
+        var rows = ScanResults.ToList();
+        IEnumerable<ScanResultRowViewModel> sorted = columnKey switch
+        {
+            "Approve" => _sortDescending
+                ? rows.OrderByDescending(r => r.IsApprovedToClose).ThenByDescending(r => r.Model.RamMb)
+                : rows.OrderBy(r => r.IsApprovedToClose).ThenByDescending(r => r.Model.RamMb),
+            "Relaunch" => _sortDescending
+                ? rows.OrderByDescending(r => r.RelaunchAfterGame).ThenByDescending(r => r.Model.RamMb)
+                : rows.OrderBy(r => r.RelaunchAfterGame).ThenByDescending(r => r.Model.RamMb),
+            "Ram" => _sortDescending
+                ? rows.OrderByDescending(r => r.Model.RamMb)
+                : rows.OrderBy(r => r.Model.RamMb),
+            "Cpu" => _sortDescending
+                ? rows.OrderByDescending(r => r.Model.CpuPercent)
+                : rows.OrderBy(r => r.Model.CpuPercent),
+            "Gpu" => _sortDescending
+                ? rows.OrderByDescending(r => r.Model.VramMb).ThenByDescending(r => r.Model.GpuPercent)
+                : rows.OrderBy(r => r.Model.VramMb).ThenBy(r => r.Model.GpuPercent),
+            "Network" => _sortDescending
+                ? rows.OrderByDescending(r => r.Model.NetworkKbps)
+                : rows.OrderBy(r => r.Model.NetworkKbps),
+            _ => rows
+        };
+
+        var orderedList = sorted.ToList();
+        ScanResults.Clear();
+        foreach (var row in orderedList)
+            ScanResults.Add(row);
+
+        OnPropertyChanged(nameof(ApproveHeaderText));
+        OnPropertyChanged(nameof(RelaunchHeaderText));
+        OnPropertyChanged(nameof(RamHeaderText));
+        OnPropertyChanged(nameof(CpuHeaderText));
+        OnPropertyChanged(nameof(GpuHeaderText));
+        OnPropertyChanged(nameof(NetworkHeaderText));
     }
 
     private void LoadSavedGames(AppConfig config)
