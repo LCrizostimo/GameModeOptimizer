@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GameModeOptimizer.Core;
 using GameModeOptimizer.Models;
+using GameModeOptimizer.Services.Monitoring;
 using GameModeOptimizer.Services.Optimization;
 using GameModeOptimizer.Services.SystemMetrics;
+using Microsoft.Win32;
 
 namespace GameModeOptimizer.ViewModels;
 
@@ -26,6 +29,8 @@ public sealed class MainViewModel : ObservableObject
     private bool _isScanning;
     private double _scanProgressPercent;
     private string _scanStatusText = "Clique em 'Escanear Sistema' para coletar 15 segundos de métricas reais.";
+    private bool _isCapturePickerVisible;
+    private int _gracePeriodSeconds = 8;
     private bool _isAutoDetectionPaused;
     private string _autoDetectionStatusText = "Detecção automática ativa";
     private int _selectedTabIndex;
@@ -59,8 +64,12 @@ public sealed class MainViewModel : ObservableObject
         ProtectedCountText = $"{Safelist.GetAllProtectedNames().Count} processos protegidos";
         LogEntries = new ObservableCollection<string>();
         ScanResults = new ObservableCollection<ScanResultRowViewModel>();
+        Games = new ObservableCollection<GameEntryRowViewModel>();
+        RunningWindows = new ObservableCollection<RunningWindowCandidate>();
+        _gracePeriodSeconds = config.GracePeriodSeconds is >= 0 and <= 60 ? config.GracePeriodSeconds : 8;
 
         LoadSavedAppsIntoScannerList(config);
+        LoadSavedGames(config);
 
         ManualProfiles = new List<ProfileOption>
         {
@@ -88,10 +97,17 @@ public sealed class MainViewModel : ObservableObject
         StartScanCommand = new RelayCommand(() => _ = StartScanAsync(), () => !IsScanning);
         CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
         SaveScannerSelectionsCommand = new RelayCommand(SaveScannerSelections, () => !IsScanning && ScanResults.Count > 0);
+        AddGameFromExeCommand = new RelayCommand(AddGameFromExe);
+        OpenCapturePickerCommand = new RelayCommand(OpenCapturePicker);
+        CloseCapturePickerCommand = new RelayCommand(() => IsCapturePickerVisible = false);
     }
+
+    public event Action<IReadOnlyList<GameEntry>, int>? GamesConfigurationChanged;
 
     public ObservableCollection<string> LogEntries { get; }
     public ObservableCollection<ScanResultRowViewModel> ScanResults { get; }
+    public ObservableCollection<GameEntryRowViewModel> Games { get; }
+    public ObservableCollection<RunningWindowCandidate> RunningWindows { get; }
     public IReadOnlyList<ProfileOption> ManualProfiles { get; }
 
     public RelayCommand ToggleGameModeCommand { get; }
@@ -100,6 +116,28 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand StartScanCommand { get; }
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand SaveScannerSelectionsCommand { get; }
+    public RelayCommand AddGameFromExeCommand { get; }
+    public RelayCommand OpenCapturePickerCommand { get; }
+    public RelayCommand CloseCapturePickerCommand { get; }
+
+    public bool IsCapturePickerVisible
+    {
+        get => _isCapturePickerVisible;
+        set => SetProperty(ref _isCapturePickerVisible, value);
+    }
+
+    public int GracePeriodSeconds
+    {
+        get => _gracePeriodSeconds;
+        set
+        {
+            var clamped = Math.Clamp(value, 0, 60);
+            if (SetProperty(ref _gracePeriodSeconds, clamped))
+            {
+                SaveGamesConfig();
+            }
+        }
+    }
 
     public bool IsScanning
     {
@@ -451,5 +489,96 @@ public sealed class MainViewModel : ObservableObject
                 SafetyTags = AppTagsClassifier.GetSafetyTags(app.ProcessName)
             }));
         }
+    }
+
+    private void LoadSavedGames(AppConfig config)
+    {
+        Games.Clear();
+        foreach (var game in config.Games)
+        {
+            Games.Add(new GameEntryRowViewModel(game, SaveGamesConfig, RemoveGame));
+        }
+    }
+
+    private void AddGameFromExe()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Selecione o executável (.exe) do jogo",
+            Filter = "Executáveis (*.exe)|*.exe",
+            CheckFileExists = true
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        var exePath = dialog.FileName;
+        var processName = Safelist.NormalizeName(Path.GetFileNameWithoutExtension(exePath));
+        if (Safelist.IsProtected(processName) || Safelist.IsProtectedByPath(exePath))
+        {
+            AddLog($"'{processName}' faz parte da Safelist do sistema e não pode ser cadastrado como jogo.");
+            return;
+        }
+
+        AddOrFocusGame(Path.GetFileNameWithoutExtension(exePath), processName, exePath);
+    }
+
+    private void OpenCapturePicker()
+    {
+        RunningWindows.Clear();
+        foreach (var candidate in GameProcessWatcher.GetCapturableVisibleWindows())
+        {
+            RunningWindows.Add(candidate);
+        }
+
+        IsCapturePickerVisible = true;
+    }
+
+    public void CaptureRunningWindow(RunningWindowCandidate candidate)
+    {
+        AddOrFocusGame(candidate.WindowTitle, candidate.ProcessName, candidate.ExecutablePath);
+        IsCapturePickerVisible = false;
+    }
+
+    private void AddOrFocusGame(string name, string processName, string executablePath)
+    {
+        var normalized = Safelist.NormalizeName(processName);
+        if (Games.Any(g => Safelist.NormalizeName(g.Model.ProcessName).Equals(normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            AddLog($"O jogo '{name}' ({normalized}.exe) já está cadastrado.");
+            return;
+        }
+
+        var entry = new GameEntry
+        {
+            Name = name,
+            ProcessName = normalized,
+            ExecutablePath = executablePath,
+            Profile = GameProfileType.AaaImmersion,
+            DownloadPolicy = DownloadPolicy.AskOnScreen,
+            CloseDiscord = false
+        };
+
+        Games.Add(new GameEntryRowViewModel(entry, SaveGamesConfig, RemoveGame));
+        SaveGamesConfig();
+        AddLog($"Jogo cadastrado: '{name}' ({normalized}.exe).");
+    }
+
+    private void RemoveGame(GameEntryRowViewModel row)
+    {
+        if (Games.Remove(row))
+        {
+            SaveGamesConfig();
+            AddLog($"Jogo removido: '{row.Name}'.");
+        }
+    }
+
+    private void SaveGamesConfig()
+    {
+        _config = _configStore.LoadConfig();
+        _config.GracePeriodSeconds = _gracePeriodSeconds;
+        _config.Games = Games.Select(g => g.Model).ToList();
+        _configStore.SaveConfig(_config);
+        GamesConfigurationChanged?.Invoke(_config.Games, _config.GracePeriodSeconds);
     }
 }

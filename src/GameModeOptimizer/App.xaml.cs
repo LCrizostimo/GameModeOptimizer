@@ -1,11 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using GameModeOptimizer.Core;
 using GameModeOptimizer.Models;
+using GameModeOptimizer.Services.Monitoring;
 using GameModeOptimizer.Services.Optimization;
+using GameModeOptimizer.Services.SystemMetrics;
 using GameModeOptimizer.ViewModels;
 using GameModeOptimizer.Views;
 using Forms = System.Windows.Forms;
@@ -19,6 +23,8 @@ public partial class App : System.Windows.Application
     private System.Threading.Timer? _pauseResumeTimer;
     private ConfigStore? _configStore;
     private SessionOrchestrator? _orchestrator;
+    private GameProcessWatcher? _gameWatcher;
+    private ActiveDownloadGuard? _downloadGuard;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
 
@@ -42,6 +48,11 @@ public partial class App : System.Windows.Application
         var lastLog = _configStore.LoadSessionLog();
 
         _orchestrator = new SessionOrchestrator(_configStore);
+        _downloadGuard = new ActiveDownloadGuard(
+            new EtwNetworkMonitor(),
+            new FullscreenDetector(),
+            async uiFunc => await Dispatcher.InvokeAsync(uiFunc).Task.Unwrap());
+
         _mainViewModel = new MainViewModel(
             _configStore,
             config,
@@ -63,6 +74,7 @@ public partial class App : System.Windows.Application
             }
         }
 
+        SetupGameWatcher(config);
         SetupSystemTray();
 
         var startMinimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase))
@@ -71,6 +83,70 @@ public partial class App : System.Windows.Application
         if (!startMinimized)
         {
             ShowMainWindow();
+        }
+    }
+
+    private void SetupGameWatcher(AppConfig config)
+    {
+        _gameWatcher = new GameProcessWatcher();
+        _gameWatcher.UpdateConfiguration(config.Games, config.GracePeriodSeconds);
+        _gameWatcher.LogEmitted += msg => Dispatcher.Invoke(() => _mainViewModel?.AddLog(msg));
+        _gameWatcher.GameDetected += (game, pid) => _ = HandleGameDetectedAsync(game, pid);
+        _gameWatcher.GameExitedAfterGracePeriod += game => _ = HandleGameExitedAsync(game);
+        _gameWatcher.Start();
+
+        if (_mainViewModel is not null)
+        {
+            _mainViewModel.GamesConfigurationChanged += (games, graceSeconds) =>
+                _gameWatcher?.UpdateConfiguration(games, graceSeconds);
+        }
+    }
+
+    private async Task HandleGameDetectedAsync(GameEntry game, int pid)
+    {
+        if (_configStore is null || _orchestrator is null || _downloadGuard is null)
+            return;
+
+        if (_orchestrator.IsActive)
+            return;
+
+        try
+        {
+            var latestConfig = _configStore.LoadConfig();
+            var keepOpen = await _downloadGuard.EvaluateActiveDownloadsAsync(
+                latestConfig,
+                game,
+                msg => Dispatcher.Invoke(() => _mainViewModel?.AddLog(msg)))
+                .ConfigureAwait(false);
+
+            await _orchestrator.ActivateAsync(
+                latestConfig,
+                game.Profile,
+                isDryRun: false,
+                triggerGame: game,
+                triggerGamePid: pid,
+                skipProcessNames: keepOpen)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.Invoke(() => _mainViewModel?.AddLog($"Erro na ativação automática ({game.Name}): {ex.Message}"));
+        }
+    }
+
+    private async Task HandleGameExitedAsync(GameEntry game)
+    {
+        if (_orchestrator is null || !_orchestrator.IsActive)
+            return;
+
+        try
+        {
+            Dispatcher.Invoke(() => _mainViewModel?.AddLog($"Grace Period finalizado para '{game.Name}'. Iniciando restauração automática..."));
+            await _orchestrator.RestoreAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.Invoke(() => _mainViewModel?.AddLog($"Erro na restauração automática ({game.Name}): {ex.Message}"));
         }
     }
 
@@ -128,6 +204,9 @@ public partial class App : System.Windows.Application
         _pauseResumeTimer?.Dispose();
         _pauseResumeTimer = null;
 
+        if (_gameWatcher is not null)
+            _gameWatcher.IsPaused = true;
+
         _mainViewModel?.SetAutoDetectionPause(true, message);
 
         if (duration.HasValue)
@@ -144,6 +223,10 @@ public partial class App : System.Windows.Application
     {
         _pauseResumeTimer?.Dispose();
         _pauseResumeTimer = null;
+
+        if (_gameWatcher is not null)
+            _gameWatcher.IsPaused = false;
+
         _mainViewModel?.SetAutoDetectionPause(false, "Detecção automática ativa");
     }
 
@@ -164,6 +247,8 @@ public partial class App : System.Windows.Application
     private void ExitApplication()
     {
         _pauseResumeTimer?.Dispose();
+        _gameWatcher?.Dispose();
+
         if (_notifyIcon is not null)
         {
             _notifyIcon.Visible = false;
@@ -183,6 +268,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _pauseResumeTimer?.Dispose();
+        _gameWatcher?.Dispose();
         _notifyIcon?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);

@@ -1,17 +1,185 @@
 <UserControl x:Class="GameModeOptimizer.Views.GamesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Margin="4,0,8,0">
-        <TextBlock Text="Meus Jogos &amp; Perfis" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
-        <TextBlock Text="Cadastre executáveis de jogos, escolha o perfil de otimização e a política de downloads ativos."
-                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,18" />
+    <Grid Margin="4,0,8,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <Border Style="{StaticResource CardStyle}">
+        <!-- Cabeçalho -->
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
             <StackPanel>
-                <TextBlock Text="Disponível na Etapa 4" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
-                           Text="Aqui ficará o cadastro manual de .exe, o botão prático 'Capturar jogo aberto agora', a seleção dos perfis (Competitivo, AAA / Imersão, Extremo) e a política de downloads ativos com monitoramento WMI em segundo plano." />
+                <TextBlock Text="Meus Jogos &amp; Perfis" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <TextBlock Text="Detecção automática via WMI (0% CPU) com proteção de downloads e Grace Period."
+                           Foreground="{StaticResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Capturar jogo aberto agora"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding OpenCapturePickerCommand}"
+                        Margin="0,0,8,0" />
+                <Button Content="Adicionar .exe..."
+                        Style="{StaticResource PrimaryButton}"
+                        Command="{Binding AddGameFromExeCommand}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Configuração do Grace Period -->
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14,10" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Período de Carência (Grace Period) após fechar o jogo:"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Margin="0,0,10,0" />
+                <TextBox Text="{Binding GracePeriodSeconds, UpdateSourceTrigger=PropertyChanged}"
+                         Width="46"
+                         Padding="6,4"
+                         Background="{StaticResource BgSecondaryBrush}"
+                         Foreground="{StaticResource TextPrimaryBrush}"
+                         BorderBrush="{StaticResource BorderBrush}"
+                         HorizontalContentAlignment="Center" />
+                <TextBlock Text="segundos (evita restauração prematura se o Anti-Cheat reiniciar o jogo)"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="12"
+                           Margin="8,0,0,0" />
             </StackPanel>
         </Border>
-    </StackPanel>
+
+        <!-- Painel Inline: Capturar Jogo Aberto Agora -->
+        <Border Grid.Row="2"
+                Margin="0,0,0,12"
+                BorderBrush="{StaticResource AccentBrush}">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCapturePickerVisible}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Janelas abertas agora (clique para cadastrar como jogo):"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <Button Grid.Column="1"
+                            Content="Fechar"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="10,4"
+                            Command="{Binding CloseCapturePickerCommand}" />
+                </Grid>
+
+                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding RunningWindows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource BgSecondaryBrush}"
+                                        CornerRadius="6"
+                                        Padding="10,7"
+                                        Margin="0,0,0,5">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding WindowTitle}" FontWeight="SemiBold" FontSize="12.5" />
+                                            <TextBlock Text="{Binding ExecutablePath}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1"
+                                                Content="Capturar"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Padding="10,5"
+                                                FontSize="11.5"
+                                                Click="OnCaptureCandidateClick"
+                                                Tag="{Binding}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+
+        <!-- Lista de Jogos Cadastrados -->
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Games}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding ExecutableSubtitle}"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   FontSize="11.5"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Content="Remover"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Padding="10,5"
+                                            FontSize="11.5"
+                                            Command="{Binding RemoveCommand}" />
+                                </Grid>
+
+                                <WrapPanel Grid.Row="1" Orientation="Horizontal">
+                                    <StackPanel Margin="0,0,14,4">
+                                        <TextBlock Text="Perfil" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                        <ComboBox ItemsSource="{Binding AvailableProfiles}"
+                                                  SelectedItem="{Binding SelectedProfile}"
+                                                  DisplayMemberPath="Label"
+                                                  Width="195" />
+                                    </StackPanel>
+
+                                    <StackPanel Margin="0,0,14,4">
+                                        <TextBlock Text="Política de Downloads Ativos" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                        <ComboBox ItemsSource="{Binding AvailablePolicies}"
+                                                  SelectedItem="{Binding SelectedPolicy}"
+                                                  DisplayMemberPath="Label"
+                                                  Width="245" />
+                                    </StackPanel>
+
+                                    <CheckBox Content="Fechar Discord neste jogo"
+                                              IsChecked="{Binding CloseDiscord}"
+                                              VerticalAlignment="Bottom"
+                                              Margin="0,0,0,10" />
+                                </WrapPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
 </UserControl>
