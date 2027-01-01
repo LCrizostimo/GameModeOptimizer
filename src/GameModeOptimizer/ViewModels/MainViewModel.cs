@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using GameModeOptimizer.Core;
 using GameModeOptimizer.Models;
 using GameModeOptimizer.Services.Optimization;
+using GameModeOptimizer.Services.SystemMetrics;
 
 namespace GameModeOptimizer.ViewModels;
 
@@ -15,10 +17,15 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly ConfigStore _configStore;
     private readonly SessionOrchestrator _orchestrator;
+    private readonly SystemScannerService _scannerService;
     private readonly Action<Action> _dispatchToUi;
+    private CancellationTokenSource? _scanCts;
     private AppConfig _config;
     private bool _isGameModeActive;
     private bool _isBusy;
+    private bool _isScanning;
+    private double _scanProgressPercent;
+    private string _scanStatusText = "Clique em 'Escanear Sistema' para coletar 15 segundos de métricas reais.";
     private bool _isAutoDetectionPaused;
     private string _autoDetectionStatusText = "Detecção automática ativa";
     private int _selectedTabIndex;
@@ -41,6 +48,7 @@ public sealed class MainViewModel : ObservableObject
         _configStore = configStore;
         _config = config;
         _orchestrator = orchestrator;
+        _scannerService = new SystemScannerService();
         _dispatchToUi = dispatchToUi;
 
         _startWithWindows = StartupTaskManager.IsEnabled();
@@ -50,6 +58,9 @@ public sealed class MainViewModel : ObservableObject
 
         ProtectedCountText = $"{Safelist.GetAllProtectedNames().Count} processos protegidos";
         LogEntries = new ObservableCollection<string>();
+        ScanResults = new ObservableCollection<ScanResultRowViewModel>();
+
+        LoadSavedAppsIntoScannerList(config);
 
         ManualProfiles = new List<ProfileOption>
         {
@@ -68,20 +79,53 @@ public sealed class MainViewModel : ObservableObject
         }
         else
         {
-            AddLog("Engine de Otimização carregada — Safelist ativa e pronta.");
+            AddLog("Engine de Otimização e Scanner ETW carregados — Safelist ativa e pronta.");
         }
 
         ToggleGameModeCommand = new RelayCommand(() => _ = ToggleGameModeAsync(), () => !IsBusy);
         RunDryRunCommand = new RelayCommand(() => _ = RunDryRunAsync(), () => !IsBusy);
         RestoreAllNowCommand = new RelayCommand(() => _ = RestoreAllNowAsync(), () => !IsBusy);
+        StartScanCommand = new RelayCommand(() => _ = StartScanAsync(), () => !IsScanning);
+        CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
+        SaveScannerSelectionsCommand = new RelayCommand(SaveScannerSelections, () => !IsScanning && ScanResults.Count > 0);
     }
 
     public ObservableCollection<string> LogEntries { get; }
+    public ObservableCollection<ScanResultRowViewModel> ScanResults { get; }
     public IReadOnlyList<ProfileOption> ManualProfiles { get; }
 
     public RelayCommand ToggleGameModeCommand { get; }
     public RelayCommand RunDryRunCommand { get; }
     public RelayCommand RestoreAllNowCommand { get; }
+    public RelayCommand StartScanCommand { get; }
+    public RelayCommand CancelScanCommand { get; }
+    public RelayCommand SaveScannerSelectionsCommand { get; }
+
+    public bool IsScanning
+    {
+        get => _isScanning;
+        private set
+        {
+            if (SetProperty(ref _isScanning, value))
+            {
+                StartScanCommand.RaiseCanExecuteChanged();
+                CancelScanCommand.RaiseCanExecuteChanged();
+                SaveScannerSelectionsCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public double ScanProgressPercent
+    {
+        get => _scanProgressPercent;
+        private set => SetProperty(ref _scanProgressPercent, value);
+    }
+
+    public string ScanStatusText
+    {
+        get => _scanStatusText;
+        private set => SetProperty(ref _scanStatusText, value);
+    }
 
     public string ProtectedCountText { get; }
 
@@ -293,6 +337,119 @@ public sealed class MainViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    public async Task StartScanAsync()
+    {
+        if (IsScanning)
+            return;
+
+        IsScanning = true;
+        ScanProgressPercent = 0;
+        _scanCts?.Dispose();
+        _scanCts = new CancellationTokenSource();
+
+        try
+        {
+            _config = _configStore.LoadConfig();
+            var duration = _config.ScannerDurationSeconds is >= 5 and <= 30 ? _config.ScannerDurationSeconds : 15;
+            AddLog($"Iniciando Scanner Inteligente ({duration}s)...");
+
+            var progress = new Progress<ScanProgress>(p =>
+            {
+                ScanProgressPercent = p.Percent;
+                ScanStatusText = p.StatusText;
+            });
+
+            var report = await _scannerService.ScanAsync(
+                _config,
+                duration,
+                progress,
+                msg => _dispatchToUi(() => AddLog(msg)),
+                _scanCts.Token);
+
+            ScanResults.Clear();
+            foreach (var item in report.Items)
+            {
+                ScanResults.Add(new ScanResultRowViewModel(item));
+            }
+
+            if (!report.NetworkMetricsAvailable && !string.IsNullOrWhiteSpace(report.WarningMessage))
+            {
+                ScanStatusText = $"Concluído ({report.Items.Count} apps). Aviso: ETW de rede indisponível nesta coleta.";
+            }
+
+            AddLog($"Scanner concluído: {report.Items.Count} aplicativo(s) seguros listados.");
+        }
+        catch (OperationCanceledException)
+        {
+            ScanStatusText = "Varredura cancelada pelo usuário.";
+            ScanProgressPercent = 0;
+            AddLog("Varredura do Scanner cancelada.");
+        }
+        catch (Exception ex)
+        {
+            ScanStatusText = $"Erro durante a varredura: {ex.Message}";
+            AddLog($"Erro no Scanner Inteligente: {ex.Message}");
+        }
+        finally
+        {
+            _scanCts?.Dispose();
+            _scanCts = null;
+            IsScanning = false;
+            SaveScannerSelectionsCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    private void CancelScan()
+    {
+        _scanCts?.Cancel();
+    }
+
+    private void SaveScannerSelections()
+    {
+        _config = _configStore.LoadConfig();
+
+        var byName = _config.ManagedApps
+            .GroupBy(a => Safelist.NormalizeName(a.ProcessName), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in ScanResults)
+        {
+            var entry = row.ToManagedAppEntry();
+            var key = Safelist.NormalizeName(entry.ProcessName);
+            if (entry.IsApprovedToClose)
+            {
+                byName[key] = entry;
+            }
+            else if (byName.ContainsKey(key))
+            {
+                byName.Remove(key);
+            }
+        }
+
+        _config.ManagedApps = byName.Values.OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+        _configStore.SaveConfig(_config);
+
+        var approvedCount = _config.ManagedApps.Count(a => a.IsApprovedToClose);
+        ScanStatusText = $"Configuração salva em config.json ({approvedCount} aplicativo(s) aprovado(s)).";
+        AddLog($"Scanner salvo: {approvedCount} aplicativo(s) aprovado(s) para gerenciamento.");
+    }
+
+    private void LoadSavedAppsIntoScannerList(AppConfig config)
+    {
+        foreach (var app in config.ManagedApps.Where(a => a.IsApprovedToClose))
+        {
+            ScanResults.Add(new ScanResultRowViewModel(new ScanResultItem
+            {
+                DisplayName = app.DisplayName,
+                ProcessName = app.ProcessName,
+                ExecutablePath = app.ExecutablePath,
+                IsApprovedToClose = app.IsApprovedToClose,
+                RelaunchAfterGame = app.RelaunchAfterGame,
+                SafetyTags = AppTagsClassifier.GetSafetyTags(app.ProcessName)
+            }));
         }
     }
 }

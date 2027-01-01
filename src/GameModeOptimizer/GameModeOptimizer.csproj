@@ -16,4 +16,9 @@
     <Description>Otimizador nativo, seguro e reversível para jogos no Windows 10/11.</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.1" />
+  </ItemGroup>
+
 </Project>

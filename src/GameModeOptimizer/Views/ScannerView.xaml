@@ -1,17 +1,172 @@
 <UserControl x:Class="GameModeOptimizer.Views.ScannerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Margin="4,0,8,0">
-        <TextBlock Text="Scanner Inteligente" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
-        <TextBlock Text="Coleta de 15 segundos medindo RAM, CPU, GPU/VRAM e tráfego de rede real por processo."
-                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,18" />
+    <Grid Margin="4,0,8,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <Border Style="{StaticResource CardStyle}">
+        <!-- Cabeçalho e Ações -->
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
             <StackPanel>
-                <TextBlock Text="Disponível na Etapa 3" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
-                           Text="Aqui ficará o botão Escanear Sistema (15s via ETW), filtrando automaticamente a Safelist Nativa e exibindo etiquetas de impacto ([Alto Impacto na Rede], [Alto Uso de RAM/VRAM], [Uso de GPU em Segundo Plano]) e de segurança ([Periféricos / Hardware], [Risco de Dados Não Salvos], [Comunicação / Overlay])." />
+                <TextBlock Text="Scanner Inteligente" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <TextBlock Text="Amostragem de 15s (RAM, CPU, GPU/VRAM e Rede real via ETW) com Safelist automática."
+                           Foreground="{StaticResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Cancelar"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding CancelScanCommand}"
+                        Margin="0,0,8,0" />
+                <Button Content="Salvar Seleções"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding SaveScannerSelectionsCommand}"
+                        Margin="0,0,8,0" />
+                <Button Content="Escanear Sistema (15s)"
+                        Style="{StaticResource PrimaryButton}"
+                        Command="{Binding StartScanCommand}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Barra de Progresso & Status -->
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{Binding ScanStatusText}"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           FontSize="12.5"
+                           Margin="0,0,0,8" />
+                <ProgressBar Value="{Binding ScanProgressPercent}"
+                             Maximum="100"
+                             Height="7"
+                             Background="{StaticResource BgSecondaryBrush}"
+                             Foreground="{StaticResource AccentBrush}"
+                             BorderThickness="0" />
             </StackPanel>
         </Border>
-    </StackPanel>
+
+        <!-- Lista de Aplicativos Detectados -->
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Cabeçalho da Tabela -->
+                <Border Grid.Row="0"
+                        Background="{StaticResource BgSecondaryBrush}"
+                        CornerRadius="10,10,0,0"
+                        Padding="14,10"
+                        BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="0,0,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="95" />
+                            <ColumnDefinition Width="86" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" Text="Aprovar" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="1" Text="Reabrir" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="2" Text="Aplicativo &amp; Etiquetas" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="3" Text="RAM" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="4" Text="CPU" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Text="GPU / VRAM" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="6" Text="Rede" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                    </Grid>
+                </Border>
+
+                <!-- Linhas -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding ScanResults}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="14,10"
+                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="0,0,0,1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="62" />
+                                            <ColumnDefinition Width="64" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="62" />
+                                            <ColumnDefinition Width="95" />
+                                            <ColumnDefinition Width="86" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding IsApprovedToClose}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+
+                                        <CheckBox Grid.Column="1"
+                                                  IsChecked="{Binding RelaunchAfterGame}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+
+                                        <StackPanel Grid.Column="2" Margin="4,0,8,0">
+                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="13" />
+                                            <TextBlock Text="{Binding ProcessSubtitle}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       FontSize="11.5" />
+
+                                            <!-- Etiquetas de Impacto -->
+                                            <ItemsControl ItemsSource="{Binding ImpactTags}" Margin="0,4,0,0">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="#1E3A5F" CornerRadius="4" Padding="6,2" Margin="0,2,6,0">
+                                                            <TextBlock Text="{Binding}" FontSize="10.5" Foreground="#93C5FD" FontWeight="SemiBold" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <!-- Etiquetas de Segurança -->
+                                            <ItemsControl ItemsSource="{Binding SafetyTags}" Margin="0,2,0,0">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="#452A12" CornerRadius="4" Padding="6,2" Margin="0,2,6,0">
+                                                            <TextBlock Text="{Binding}" FontSize="10.5" Foreground="#FBBF24" FontWeight="SemiBold" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Column="3" Text="{Binding RamDisplay}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="4" Text="{Binding CpuDisplay}" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Grid.Column="5" Text="{Binding GpuVramDisplay}" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Grid.Column="6" Text="{Binding NetworkDisplay}" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>
