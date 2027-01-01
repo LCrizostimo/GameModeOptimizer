@@ -1,0 +1,17 @@
+<UserControl x:Class="GameModeOptimizer.Views.ScannerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="4,0,8,0">
+        <TextBlock Text="Scanner Inteligente" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
+        <TextBlock Text="Coleta de 15 segundos medindo RAM, CPU, GPU/VRAM e tráfego de rede real por processo."
+                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,18" />
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Disponível na Etapa 3" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
+                           Text="Aqui ficará o botão Escanear Sistema (15s via ETW), filtrando automaticamente a Safelist Nativa e exibindo etiquetas de impacto ([Alto Impacto na Rede], [Alto Uso de RAM/VRAM], [Uso de GPU em Segundo Plano]) e de segurança ([Periféricos / Hardware], [Risco de Dados Não Salvos], [Comunicação / Overlay])." />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

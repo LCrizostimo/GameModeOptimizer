@@ -1,0 +1,99 @@
+<UserControl x:Class="GameModeOptimizer.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="4,0,8,0">
+            <TextBlock Text="Dashboard" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBlock Text="Visão geral do ambiente e controle manual do Modo Game."
+                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,18" />
+
+            <!-- Card de Status Principal -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Ellipse Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsGameModeActive}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding ModeStatusText}" FontSize="17" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding AutoDetectionStatusText}"
+                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="12.5" />
+                        <TextBlock Text="{Binding LastSessionSummary}"
+                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Simular Perfil (Dry-Run)"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding RunDryRunCommand}"
+                                Margin="0,0,10,0" />
+                        <Button Content="{Binding ToggleButtonText}"
+                                Style="{StaticResource PrimaryButton}"
+                                Command="{Binding ToggleGameModeCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Telemetria Antes vs Depois -->
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="RAM Liberada" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
+                        <TextBlock Text="{Binding RamFreedText}" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Apps Fechados" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
+                        <TextBlock Text="{Binding ProcessesClosedText}" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="4" Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Serviços Pausados" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
+                        <TextBlock Text="{Binding ServicesPausedText}" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Opções Gerais & Segurança -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <TextBlock Text="Segurança e Inicialização" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <CheckBox Content="Iniciar automaticamente com o Windows (minimizado, sem popup de UAC)"
+                              IsChecked="{Binding StartWithWindows}"
+                              Margin="0,0,0,10" />
+                    <TextBlock Text="{Binding ProtectedCountText}"
+                               Foreground="{StaticResource SuccessBrush}" FontSize="12.5" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding StorageModeText}"
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

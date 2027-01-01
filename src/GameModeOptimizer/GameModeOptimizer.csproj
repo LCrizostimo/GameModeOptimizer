@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>GameModeOptimizer</AssemblyName>
+    <RootNamespace>GameModeOptimizer</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>GameMode Optimizer</Product>
+    <Description>Otimizador nativo, seguro e reversível para jogos no Windows 10/11.</Description>
+  </PropertyGroup>
+
+</Project>

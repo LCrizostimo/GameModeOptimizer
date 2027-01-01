@@ -1,0 +1,17 @@
+<UserControl x:Class="GameModeOptimizer.Views.GamesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="4,0,8,0">
+        <TextBlock Text="Meus Jogos &amp; Perfis" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
+        <TextBlock Text="Cadastre executáveis de jogos, escolha o perfil de otimização e a política de downloads ativos."
+                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,18" />
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Disponível na Etapa 4" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
+                           Text="Aqui ficará o cadastro manual de .exe, o botão prático 'Capturar jogo aberto agora', a seleção dos perfis (Competitivo, AAA / Imersão, Extremo) e a política de downloads ativos com monitoramento WMI em segundo plano." />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>
