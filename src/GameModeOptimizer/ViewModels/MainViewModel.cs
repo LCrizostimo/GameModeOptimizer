@@ -14,7 +14,10 @@ using Microsoft.Win32;
 
 namespace GameModeOptimizer.ViewModels;
 
-public sealed record ProfileOption(GameProfileType Profile, string Label);
+public sealed record ProfileOption(GameProfileType Profile, string Label)
+{
+    public override string ToString() => Label;
+}
 
 public sealed class MainViewModel : ObservableObject
 {

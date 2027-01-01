@@ -5,7 +5,10 @@ using GameModeOptimizer.Models;
 
 namespace GameModeOptimizer.ViewModels;
 
-public sealed record DownloadPolicyOption(DownloadPolicy Policy, string Label);
+public sealed record DownloadPolicyOption(DownloadPolicy Policy, string Label)
+{
+    public override string ToString() => Label;
+}
 
 public sealed class GameEntryRowViewModel : ObservableObject
 {
