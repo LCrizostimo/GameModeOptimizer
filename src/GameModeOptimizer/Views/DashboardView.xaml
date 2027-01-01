@@ -37,14 +37,21 @@
                                    Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="Simular Perfil (Dry-Run)"
-                                Style="{StaticResource SecondaryButton}"
-                                Command="{Binding RunDryRunCommand}"
-                                Margin="0,0,10,0" />
-                        <Button Content="{Binding ToggleButtonText}"
-                                Style="{StaticResource PrimaryButton}"
-                                Command="{Binding ToggleGameModeCommand}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <ComboBox ItemsSource="{Binding ManualProfiles}"
+                                  SelectedItem="{Binding SelectedManualProfile}"
+                                  DisplayMemberPath="Label"
+                                  Width="250"
+                                  Margin="0,0,0,10" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Simular Perfil (Dry-Run)"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding RunDryRunCommand}"
+                                    Margin="0,0,10,0" />
+                            <Button Content="{Binding ToggleButtonText}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding ToggleGameModeCommand}" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -63,6 +70,7 @@
                     <StackPanel>
                         <TextBlock Text="RAM Liberada" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
                         <TextBlock Text="{Binding RamFreedText}" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding RamBeforeAfterText}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 

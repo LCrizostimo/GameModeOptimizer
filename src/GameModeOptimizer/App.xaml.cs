@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows;
 using GameModeOptimizer.Core;
 using GameModeOptimizer.Models;
+using GameModeOptimizer.Services.Optimization;
 using GameModeOptimizer.ViewModels;
 using GameModeOptimizer.Views;
 using Forms = System.Windows.Forms;
@@ -17,6 +18,7 @@ public partial class App : System.Windows.Application
     private Forms.NotifyIcon? _notifyIcon;
     private System.Threading.Timer? _pauseResumeTimer;
     private ConfigStore? _configStore;
+    private SessionOrchestrator? _orchestrator;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
 
@@ -39,13 +41,26 @@ public partial class App : System.Windows.Application
         var config = _configStore.LoadConfig();
         var lastLog = _configStore.LoadSessionLog();
 
-        _mainViewModel = new MainViewModel(_configStore, config, lastLog);
+        _orchestrator = new SessionOrchestrator(_configStore);
+        _mainViewModel = new MainViewModel(
+            _configStore,
+            config,
+            _orchestrator,
+            lastLog,
+            action => Dispatcher.Invoke(action));
         _mainWindow = new MainWindow { DataContext = _mainViewModel };
 
         // Crash / queda de luz recovery check
         if (lastLog is { IsActive: true, IsDryRun: false })
         {
-            _mainViewModel.AddLog("AVISO: Sessão anterior não foi finalizada corretamente (recuperação automática será acionada na Etapa 2).");
+            if (config.AutoRestoreOnCrashRecovery)
+            {
+                _ = _orchestrator.RecoverIfNeededAsync();
+            }
+            else
+            {
+                _mainViewModel.AddLog("AVISO: Sessão anterior não foi finalizada. Clique em 'Restaurar Tudo Agora' na aba Logs.");
+            }
         }
 
         SetupSystemTray();
