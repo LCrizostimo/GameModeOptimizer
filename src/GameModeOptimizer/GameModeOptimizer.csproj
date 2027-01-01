@@ -9,12 +9,17 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app_icon.ico</ApplicationIcon>
     <AssemblyName>GameModeOptimizer</AssemblyName>
     <RootNamespace>GameModeOptimizer</RootNamespace>
     <Version>0.1.0</Version>
     <Product>GameMode Optimizer</Product>
     <Description>Otimizador nativo, seguro e reversível para jogos no Windows 10/11.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app_icon.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />

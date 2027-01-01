@@ -191,12 +191,31 @@ public partial class App : System.Windows.Application
         _notifyIcon = new Forms.NotifyIcon
         {
             Text = "GameMode Optimizer",
-            Icon = SystemIcons.Shield,
+            Icon = LoadTrayIcon(),
             ContextMenuStrip = menu,
             Visible = true
         };
 
         _notifyIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowMainWindow);
+    }
+
+    private static Icon LoadTrayIcon()
+    {
+        try
+        {
+            var streamInfo = GetResourceStream(new Uri("pack://application:,,,/app_icon.ico"));
+            if (streamInfo is not null)
+            {
+                using var stream = streamInfo.Stream;
+                return new Icon(stream);
+            }
+        }
+        catch
+        {
+            // Fallback para ícone padrão caso recurso não carregue
+        }
+
+        return SystemIcons.Shield;
     }
 
     private void PauseAutoDetection(TimeSpan? duration, string message)

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:GameModeOptimizer.Views"
         Title="GameMode Optimizer"
+        Icon="pack://application:,,,/app_icon.ico"
         Width="980"
         Height="640"
         MinWidth="820"
@@ -69,11 +70,12 @@
         </Border>
 
         <!-- Área Principal (4 Abas) -->
-        <Grid Grid.Column="1" Margin="24,22,20,20">
+        <Border Grid.Column="1" Background="{StaticResource BgPrimaryBrush}" Padding="24,22,20,20">
             <TabControl x:Name="MainTabs"
                         SelectedIndex="{Binding SelectedTabIndex}"
                         Background="Transparent"
-                        BorderThickness="0">
+                        BorderThickness="0"
+                        Padding="0">
                 <TabControl.ItemContainerStyle>
                     <Style TargetType="TabItem">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -93,6 +95,6 @@
                     <views:LogsView />
                 </TabItem>
             </TabControl>
-        </Grid>
+        </Border>
     </Grid>
 </Window>

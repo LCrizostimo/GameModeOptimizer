@@ -7,7 +7,7 @@
     <Color x:Key="BgCardColor">#161D2B</Color>
     <Color x:Key="BgCardHoverColor">#1E293B</Color>
     <Color x:Key="BgControlColor">#1E293B</Color>
-    <Color x:Key="BorderColor">#263042</Color>
+    <Color x:Key="BorderColor">#232D3F</Color>
     <Color x:Key="BorderControlColor">#334155</Color>
     <Color x:Key="TextPrimaryColor">#F3F4F6</Color>
     <Color x:Key="TextSecondaryColor">#94A3B8</Color>
