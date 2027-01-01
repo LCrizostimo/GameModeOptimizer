@@ -7,6 +7,10 @@
         Height="640"
         MinWidth="820"
         MinHeight="540"
+        Background="{StaticResource BgPrimaryBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="Segoe UI Variable, Segoe UI"
+        FontSize="13"
         WindowStartupLocation="CenterScreen">
     <Grid>
         <Grid.ColumnDefinitions>
