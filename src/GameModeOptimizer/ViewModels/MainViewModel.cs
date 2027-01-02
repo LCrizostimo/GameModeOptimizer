@@ -19,6 +19,19 @@ public sealed record ProfileOption(GameProfileType Profile, string Label)
     public override string ToString() => Label;
 }
 
+public sealed record ReportProcessItem(
+    string DisplayName,
+    string ProcessName,
+    double RamFreedMb,
+    bool ShouldRelaunch)
+{
+    public string ProcessSubtitle => $"{ProcessName}.exe";
+    public string RamDisplay => RamFreedMb >= 1024
+        ? $"{RamFreedMb / 1024.0:F2} GB"
+        : $"{RamFreedMb:F0} MB";
+    public string RelaunchText => ShouldRelaunch ? "Reabrir ao sair" : "Não reabrir";
+}
+
 public sealed class MainViewModel : ObservableObject
 {
     private readonly ConfigStore _configStore;
@@ -48,6 +61,9 @@ public sealed class MainViewModel : ObservableObject
     private string _ramBeforeAfterText = "Aguardando primeira sessão";
     private string _processesClosedText = "0";
     private string _servicesPausedText = "0";
+    private bool _hasSessionReport;
+    private string _reportHeaderText = string.Empty;
+    private string _reportSubtitleText = string.Empty;
     private bool _startWithWindows;
     private ProfileOption _selectedManualProfile;
 
@@ -74,6 +90,8 @@ public sealed class MainViewModel : ObservableObject
         ScanResults = new ObservableCollection<ScanResultRowViewModel>();
         Games = new ObservableCollection<GameEntryRowViewModel>();
         RunningWindows = new ObservableCollection<RunningWindowCandidate>();
+        ReportProcesses = new ObservableCollection<ReportProcessItem>();
+        ReportActions = new ObservableCollection<string>();
         _gracePeriodSeconds = config.GracePeriodSeconds is >= 0 and <= 60 ? config.GracePeriodSeconds : 8;
 
         LoadSavedAppsIntoScannerList(config);
@@ -122,6 +140,8 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<ScanResultRowViewModel> ScanResults { get; }
     public ObservableCollection<GameEntryRowViewModel> Games { get; }
     public ObservableCollection<RunningWindowCandidate> RunningWindows { get; }
+    public ObservableCollection<ReportProcessItem> ReportProcesses { get; }
+    public ObservableCollection<string> ReportActions { get; }
     public IReadOnlyList<ProfileOption> ManualProfiles { get; }
 
     public RelayCommand ToggleGameModeCommand { get; }
@@ -326,6 +346,24 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _servicesPausedText, value);
     }
 
+    public bool HasSessionReport
+    {
+        get => _hasSessionReport;
+        private set => SetProperty(ref _hasSessionReport, value);
+    }
+
+    public string ReportHeaderText
+    {
+        get => _reportHeaderText;
+        private set => SetProperty(ref _reportHeaderText, value);
+    }
+
+    public string ReportSubtitleText
+    {
+        get => _reportSubtitleText;
+        private set => SetProperty(ref _reportSubtitleText, value);
+    }
+
     public bool StartWithWindows
     {
         get => _startWithWindows;
@@ -375,6 +413,40 @@ public sealed class MainViewModel : ObservableObject
         LastSessionSummary = log.IsActive && !log.IsDryRun
             ? $"Sessão ativa ({log.TriggerGameName ?? "Manual"}) iniciada às {log.StartedAtUtc.ToLocalTime():HH:mm:ss}."
             : $"Última sessão em {log.StartedAtUtc.ToLocalTime():dd/MM HH:mm} — {(log.IsDryRun ? "Simulação (Dry-Run)" : "Restaurada")}.";
+
+        // Atualiza relatório detalhado no Dashboard (facilita comparar perfis)
+        var profileLabel = ManualProfiles.FirstOrDefault(p => p.Profile == log.Profile)?.Label ?? log.Profile.ToString();
+        ReportHeaderText = log.IsDryRun
+            ? $"Relatório da Simulação — {profileLabel}"
+            : $"Relatório da Sessão — {profileLabel}";
+
+        ReportSubtitleText = log.IsDryRun
+            ? $"{log.ClosedProcesses.Count} app(s) seriam fechados (~{RamFreedText} RAM) • {log.PausedServices.Count} serviço(s) pausados. Troque o perfil acima e clique em Simular para comparar."
+            : $"{log.ClosedProcesses.Count} app(s) fechados (~{RamFreedText} RAM) • {log.PausedServices.Count} serviço(s) pausados.";
+
+        ReportProcesses.Clear();
+        foreach (var proc in log.ClosedProcesses.OrderByDescending(p => p.RamFreedMb))
+        {
+            ReportProcesses.Add(new ReportProcessItem(
+                proc.DisplayName,
+                proc.ProcessName,
+                proc.RamFreedMb,
+                proc.ShouldRelaunch));
+        }
+
+        ReportActions.Clear();
+        foreach (var svc in log.PausedServices)
+        {
+            ReportActions.Add($"Serviço: {svc.ServiceName}");
+        }
+        if (log.Telemetry.DnsFlushed)
+            ReportActions.Add("Flush DNS (ipconfig /flushdns)");
+        if (log.Telemetry.StandbyListCleared)
+            ReportActions.Add("Limpar Standby List (RAM)");
+        if (log.Profile is GameProfileType.AaaImmersion or GameProfileType.Extreme)
+            ReportActions.Add("Plano de Energia: Alto Desempenho");
+
+        HasSessionReport = true;
 
         if (replaceEvents)
         {
